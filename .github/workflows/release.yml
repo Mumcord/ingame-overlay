@@ -110,9 +110,52 @@ jobs:
     needs: check
     uses: ./.github/workflows/ci.yml
 
+  # The rehearsal of a run started by hand: the package is built and checked exactly as it would
+  # be uploaded, but nothing is published. It runs outside the "release" environment and without
+  # "id-token: write", so it cannot get a crates.io token, and it can be started from any branch.
+  rehearsal:
+    name: Package (dry run)
+    needs: [check, tests]
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Say what this run does
+        run: |
+          echo "=================================================================="
+          echo " DRY RUN - nothing is published to crates.io, no release is made"
+          echo "=================================================================="
+          echo "::notice title=Dry run::The package is only built and checked. Nothing is published."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: See whether the version is already on crates.io
+        run: |
+          if .github/scripts/crates-io-has.sh "$PACKAGE" "$VERSION"; then
+            echo "::notice::$PACKAGE $VERSION is already on crates.io; a release would skip it."
+          else
+            echo "$PACKAGE $VERSION is not on crates.io yet."
+          fi
+
+      - name: Package (dry run)
+        run: |
+          cargo publish --dry-run
+          echo "::notice title=Dry run finished::A real release would now publish $PACKAGE $VERSION."
+
+  # The real publish. Only this job and the GitHub release below run for a real release; the
+  # "release" environment accepts version tags only, so no other ref can reach it.
   publish:
     name: Publish to crates.io
     needs: [check, tests]
+    if: github.event_name == 'push' || !inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # crates.io Trusted Publishing is registered for this workflow file and this environment.
@@ -128,20 +171,13 @@ jobs:
     steps:
       - name: Say what this run does
         run: |
-          if [[ "$DRY_RUN" == "true" ]]; then
-            echo "=================================================================="
-            echo " DRY RUN - nothing is published to crates.io, no release is made"
-            echo "=================================================================="
-            echo "::notice title=Dry run::The package is only built and checked. Nothing is published."
-          else
-            echo "=================================================================="
-            echo " REAL PUBLISH - the package goes to crates.io and cannot be removed"
-            echo "=================================================================="
-            echo "::notice title=Real publish::Publishing $GITHUB_REF_NAME to crates.io."
-          fi
+          echo "=================================================================="
+          echo " REAL PUBLISH - the package goes to crates.io and cannot be removed"
+          echo "=================================================================="
+          echo "::notice title=Real publish::Publishing $GITHUB_REF_NAME to crates.io."
 
       - name: A real publish needs a version tag
-        if: env.DRY_RUN != 'true' && !startsWith(github.ref, 'refs/tags/v')
+        if: env.DRY_RUN == 'true' || !startsWith(github.ref, 'refs/tags/v')
         run: |
           echo "::error::A real publish only runs from a version tag (vX.Y.Z)."
           exit 1
@@ -163,19 +199,13 @@ jobs:
             echo "todo=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Package (dry run)
-        if: env.DRY_RUN == 'true'
-        run: |
-          cargo publish --dry-run
-          echo "::notice title=Dry run finished::A real release would now publish $PACKAGE $VERSION."
-
       - name: Get a short-lived crates.io token (Trusted Publishing)
         id: auth
-        if: env.DRY_RUN != 'true' && env.HAVE_TOKEN_SECRET != 'true' && steps.plan.outputs.todo == 'true'
+        if: env.HAVE_TOKEN_SECRET != 'true' && steps.plan.outputs.todo == 'true'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
       - name: Publish
-        if: env.DRY_RUN != 'true' && steps.plan.outputs.todo == 'true'
+        if: steps.plan.outputs.todo == 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
         run: |

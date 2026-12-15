@@ -22,7 +22,7 @@ Published versions can never be replaced or removed from crates.io (only "yanked
 3. **Publish to crates.io.** A version that is already on crates.io is skipped, so a release that stopped half-way can simply be run again (Actions → the failed run → Re-run failed jobs).
 4. **GitHub release** for the tag, with the changelog section as notes.
 
-The log of the publish job says in its first lines whether the run is a **dry run** or a **real publish**. A real publish only happens from a version tag; a run started by hand from a branch refuses to publish even with `dry_run` switched off.
+The log of the publish job says in its first lines whether the run is a **dry run** or a **real publish**. A real publish only happens from a version tag: the `release` environment accepts version tags only, and the rehearsal runs in its own job outside that environment, without the permission to ask crates.io for a token.
 
 ## One-time setup (maintainer)
 
