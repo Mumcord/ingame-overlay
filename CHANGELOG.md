@@ -4,6 +4,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Added
 
 - Vulkan layer (loader interface version 2) and OpenGL `LD_PRELOAD` hook (`glXSwapBuffers`, `eglSwapBuffers`) that draw an application's overlay image inside games, exported from the application's own `cdylib` with `export_layer!` (feature `layer`, Linux).
