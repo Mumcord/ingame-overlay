@@ -1,4 +1,4 @@
-//! Opt-in diagnostics (`MUMCORD_OVERLAY_DEBUG=1`), written to stderr so they land in the game's
+//! Opt-in diagnostics ([`App::debug_env`](crate::App::debug_env) set to `1`), written to stderr so they land in the game's
 //! own log, e.g. Proton's `steam-<appid>.log` with `PROTON_LOG=1`. A file path would not work
 //! inside the Steam Linux Runtime container. Off by default: the layer then stays silent. Never
 //! logs names or anything else the user said or typed.
@@ -19,16 +19,19 @@ static COUNTS: [AtomicU64; Outcome::ALL.len()] = [const { AtomicU64::new(0) }; O
 const SUMMARY_EVERY_SECS: u64 = 5;
 
 pub fn enabled() -> bool {
-    *ENABLED.get_or_init(|| {
-        std::env::var_os("MUMCORD_OVERLAY_DEBUG").is_some_and(|v| !v.is_empty() && v != "0")
-    })
+    *ENABLED.get_or_init(|| super::config().is_some_and(|c| crate::App::flag(c.app.debug_env)))
+}
+
+/// The application's id, which starts every line.
+pub fn prefix() -> &'static str {
+    super::config().map_or("ingame-overlay", |c| c.app.id)
 }
 
 /// Writes one diagnostic line when debugging is on.
 macro_rules! debug {
     ($($arg:tt)*) => {
-        if $crate::log::enabled() {
-            eprintln!("[mumcord-overlay] {}", format_args!($($arg)*));
+        if $crate::layer::log::enabled() {
+            eprintln!("[{}] {}", $crate::layer::log::prefix(), format_args!($($arg)*));
         }
     };
 }
@@ -38,7 +41,8 @@ pub(crate) use debug;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Drawn,
-    /// Mumcord sent nothing to show (not connected, overlay off for the game, or nobody to list).
+    /// The application sent nothing to show (not connected, overlay off for the game, or the
+    /// renderer drew nothing).
     NothingToShow,
     SeveralSwapchains,
     UnknownQueue,
@@ -93,7 +97,7 @@ pub fn present(outcome: Outcome) {
         return;
     }
     let mut stderr = std::io::stderr().lock();
-    let _ = std::io::Write::write_all(&mut stderr, b"[mumcord-overlay] presents:");
+    let _ = std::io::Write::write_fmt(&mut stderr, format_args!("[{}] presents:", prefix()));
     for outcome in Outcome::ALL {
         let count = COUNTS[outcome as usize].swap(0, Ordering::Relaxed);
         if count > 0 {

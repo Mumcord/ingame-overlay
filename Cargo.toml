@@ -1,0 +1,49 @@
+[package]
+name = "ingame-overlay"
+description = "In-game overlay for Linux games: a Vulkan layer and an OpenGL LD_PRELOAD hook that draw an application's overlay inside games, and the local IPC channel that feeds them"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Mumcord/ingame-overlay"
+documentation = "https://docs.rs/ingame-overlay"
+readme = "README.md"
+keywords = ["overlay", "vulkan", "opengl", "gaming", "linux"]
+categories = ["game-development", "graphics", "os::linux-apis"]
+include = [
+    "/src",
+    "/shaders",
+    "/examples",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/ORIGIN.md",
+    "/ANTI-CHEAT.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[features]
+# The Vulkan layer and OpenGL hook (Linux). Only the application's layer library needs it.
+layer = ["dep:ash"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ash = { version = "0.38", default-features = false, features = ["std"], optional = true }
+libc = "0.2"
+
+[[example]]
+name = "demo_layer"
+crate-type = ["cdylib"]
+required-features = ["layer"]
+
+[package.metadata.docs.rs]
+all-features = true
+default-target = "x86_64-unknown-linux-gnu"
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"

@@ -13,12 +13,13 @@ use std::sync::Arc;
 
 use ash::vk::{self, Handle};
 
+use super::super::log::{Outcome, debug};
+use super::super::shared;
 use super::DeviceData;
-use crate::log::{Outcome, debug};
-use crate::shared::{self, Frame};
+use crate::frame::{Frame, place};
 
-const VERTEX_SPV: &[u8] = include_bytes!("../../shaders/overlay.vert.spv");
-const FRAGMENT_SPV: &[u8] = include_bytes!("../../shaders/overlay.frag.spv");
+const VERTEX_SPV: &[u8] = include_bytes!("../../../shaders/overlay.vert.spv");
+const FRAGMENT_SPV: &[u8] = include_bytes!("../../../shaders/overlay.frag.spv");
 
 /// Whether the swapchain carries HDR10 (BT.2020 primaries, ST 2084 curve), where the overlay
 /// needs a colour conversion in the shader.
@@ -738,7 +739,7 @@ impl Renderer {
         let texture = slot.texture.as_ref().ok_or(Outcome::WaitingForUpload)?;
         let (w, h) = (texture.width, texture.height);
         // While a newer image waits for upload, the texture still shows the previous frame.
-        let (x, y) = shared::place(
+        let (x, y) = place(
             frame.corner,
             frame.margin,
             (w, h),

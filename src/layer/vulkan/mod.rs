@@ -1,4 +1,5 @@
-//! The Vulkan layer `VK_LAYER_MUMCORD_overlay` (loader interface version 2).
+//! The Vulkan layer (loader interface version 2). Its name comes from the manifest the
+//! application installs; the layer itself does not need to know it.
 //!
 //! It intercepts only what it needs: instance and device creation (to find the next layer's
 //! functions), device queues (to know a queue's family), swapchain creation (to add the
@@ -17,12 +18,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use ash::vk::{self, Handle};
 
-use crate::log::{self, Outcome, debug};
-use crate::shared;
+use super::log::{self, Outcome, debug};
+use super::shared;
 use draw::Renderer;
-
-/// Layer name; must match the manifest Mumcord installs.
-pub const LAYER_NAME: &str = "VK_LAYER_MUMCORD_overlay";
 
 const LOADER_INSTANCE_CREATE_INFO: i32 = 47;
 const LOADER_DEVICE_CREATE_INFO: i32 = 48;
@@ -131,8 +129,7 @@ fn device_of(dispatch_key: usize) -> Option<Arc<Mutex<DeviceData>>> {
 ///
 /// # Safety
 /// Called by the Vulkan loader with a valid pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn mumcord_vkNegotiateLoaderLayerInterfaceVersion(
+pub unsafe extern "system" fn negotiate_loader_layer_interface_version(
     info: *mut NegotiateLayerInterface,
 ) -> vk::Result {
     guard(vk::Result::ERROR_INITIALIZATION_FAILED, || {
@@ -471,7 +468,7 @@ unsafe extern "system" fn create_swapchain(
     let Ok(next) = data.lock().map(|d| d.swapchain.create_swapchain_khr) else {
         return vk::Result::ERROR_INITIALIZATION_FAILED;
     };
-    let active = guard(false, || !shared::disabled_by_env());
+    let active = guard(false, || !shared::disabled());
     // The overlay is drawn as a colour attachment; every surface supports that usage.
     let mut info = unsafe { *create_info };
     if active {
@@ -500,7 +497,7 @@ unsafe extern "system" fn create_swapchain(
             info.min_image_count,
         );
         shared::set_display_height(info.image_extent.height);
-        shared::start(mumcord_overlay_ipc::Api::Vulkan);
+        shared::start(crate::wire::Api::Vulkan);
         let renderer = data
             .lock()
             .ok()

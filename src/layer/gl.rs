@@ -1,4 +1,5 @@
-//! OpenGL fallback, loaded with `LD_PRELOAD` (Steam launch option, see `docs/engine-api.md`).
+//! OpenGL fallback, loaded with `LD_PRELOAD` (for example as a Steam launch option, see the
+//! README).
 //!
 //! Interposes `glXSwapBuffers` and `eglSwapBuffers` (and returns the same hooks from
 //! `glXGetProcAddress[ARB]` / `eglGetProcAddress`), draws the overlay into the back buffer with a
@@ -16,9 +17,9 @@ use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_uint, c_ulong, c_void};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use mumcord_overlay_ipc::Api;
-
-use crate::shared::{self, Frame};
+use super::shared;
+use crate::frame::{Frame, place};
+use crate::wire::Api;
 
 type GlEnum = c_uint;
 type GlUint = c_uint;
@@ -254,8 +255,7 @@ static REAL_EGL_QUERY: OnceLock<usize> = OnceLock::new();
 
 /// # Safety
 /// Same contract as the real `glXSwapBuffers`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn glXSwapBuffers(display: *mut c_void, drawable: c_ulong) {
+pub unsafe extern "C" fn glx_swap_buffers(display: *mut c_void, drawable: c_ulong) {
     guard((), || unsafe { draw_glx(display, drawable) });
     if let Some(swap) = real::<GlxSwap>(&REAL_GLX_SWAP, c"glXSwapBuffers") {
         unsafe { swap(display, drawable) };
@@ -264,8 +264,7 @@ pub unsafe extern "C" fn glXSwapBuffers(display: *mut c_void, drawable: c_ulong)
 
 /// # Safety
 /// Same contract as the real `eglSwapBuffers`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn eglSwapBuffers(display: *mut c_void, surface: *mut c_void) -> c_uint {
+pub unsafe extern "C" fn egl_swap_buffers(display: *mut c_void, surface: *mut c_void) -> c_uint {
     guard((), || unsafe { draw_egl(display, surface) });
     match real::<EglSwap>(&REAL_EGL_SWAP, c"eglSwapBuffers") {
         Some(swap) => unsafe { swap(display, surface) },
@@ -279,16 +278,15 @@ fn hook_for(name: *const c_char) -> Option<*const c_void> {
     }
     // A NUL-terminated name from the caller.
     match unsafe { CStr::from_ptr(name) }.to_bytes() {
-        b"glXSwapBuffers" => Some(glXSwapBuffers as *const c_void),
-        b"eglSwapBuffers" => Some(eglSwapBuffers as *const c_void),
+        b"glXSwapBuffers" => Some(glx_swap_buffers as *const c_void),
+        b"eglSwapBuffers" => Some(egl_swap_buffers as *const c_void),
         _ => None,
     }
 }
 
 /// # Safety
 /// Same contract as the real `glXGetProcAddressARB`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn glXGetProcAddressARB(name: *const c_char) -> *const c_void {
+pub unsafe extern "C" fn glx_get_proc_address_arb(name: *const c_char) -> *const c_void {
     if let Some(hook) = guard(None, || hook_for(name)) {
         return hook;
     }
@@ -300,8 +298,7 @@ pub unsafe extern "C" fn glXGetProcAddressARB(name: *const c_char) -> *const c_v
 
 /// # Safety
 /// Same contract as the real `glXGetProcAddress`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn glXGetProcAddress(name: *const c_char) -> *const c_void {
+pub unsafe extern "C" fn glx_get_proc_address(name: *const c_char) -> *const c_void {
     if let Some(hook) = guard(None, || hook_for(name)) {
         return hook;
     }
@@ -313,8 +310,7 @@ pub unsafe extern "C" fn glXGetProcAddress(name: *const c_char) -> *const c_void
 
 /// # Safety
 /// Same contract as the real `eglGetProcAddress`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn eglGetProcAddress(name: *const c_char) -> *const c_void {
+pub unsafe extern "C" fn egl_get_proc_address(name: *const c_char) -> *const c_void {
     if let Some(hook) = guard(None, || hook_for(name)) {
         return hook;
     }
@@ -325,7 +321,7 @@ pub unsafe extern "C" fn eglGetProcAddress(name: *const c_char) -> *const c_void
 }
 
 unsafe fn draw_glx(display: *mut c_void, drawable: c_ulong) {
-    if shared::disabled_by_env() {
+    if shared::disabled() {
         return;
     }
     let Some(current) =
@@ -349,7 +345,7 @@ unsafe fn draw_glx(display: *mut c_void, drawable: c_ulong) {
 }
 
 unsafe fn draw_egl(display: *mut c_void, surface: *mut c_void) {
-    if shared::disabled_by_env() {
+    if shared::disabled() {
         return;
     }
     let Some(current) =
@@ -420,7 +416,7 @@ unsafe fn draw(egl: bool, context: usize, size: (u32, u32)) {
         return;
     };
     let (w, h) = (frame.image.width, frame.image.height);
-    let Some((x, top)) = shared::place(frame.corner, frame.margin, (w, h), size) else {
+    let Some((x, top)) = place(frame.corner, frame.margin, (w, h), size) else {
         return;
     };
     let saved = unsafe { Saved::take(gl) };
