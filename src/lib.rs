@@ -2,7 +2,7 @@
 //! an application's overlay inside games, and the local channel between the application and
 //! the game.
 //!
-//! - [`server`] (Linux): the application listens on a per-user endpoint ([`endpoint`]), learns
+//! - `server` (Linux): the application listens on a per-user endpoint ([`endpoint`]), learns
 //!   which game connected ([`wire::Hello`]) and streams its content and a heartbeat.
 //! - [`client`]: the game side of the channel, on a background thread inside the game.
 //! - `layer` (feature `layer`, Linux): the Vulkan layer and OpenGL hook. The application's
